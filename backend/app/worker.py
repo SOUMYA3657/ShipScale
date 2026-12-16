@@ -32,8 +32,9 @@ runtime = DeliveryRuntime(Database(config.database), CatalogCache(config.redis_u
     retry_jitter=True,
     max_retries=3,
 )
-def deliver(event_id, attempt):
-    runtime.deliver(event_id, attempt)
+def deliver(event_id, attempt, lease_token=None):
+    if lease_token is not None:
+        runtime.deliver(event_id, attempt, lease_token)
 
 
 if __name__ == "__main__":
@@ -41,7 +42,7 @@ if __name__ == "__main__":
         raise SystemExit("BROKER_URL is required for the separate outbox relay.")
     while True:
         try:
-            runtime.tick(lambda event_id, attempt: deliver.apply_async(args=(event_id, attempt)))
+            runtime.tick(lambda *claim: deliver.apply_async(args=claim))
         except Exception as error:
             log.warning("relay_cycle_failed type=%s", type(error).__name__)
         time.sleep(2)

@@ -61,8 +61,13 @@ test('admin reads live metrics and makes an audited inventory adjustment', async
 })
 
 test('mobile navigation, catalog filters, and no horizontal overflow', async ({ page }) => {
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Everyday gear. Better considered.' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
   await page.getByRole('button', { name: 'Toggle menu' }).click()
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Drinkware' }).click()
   await page.getByRole('button', { name: 'Filters', exact: true }).click()

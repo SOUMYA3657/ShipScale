@@ -171,6 +171,6 @@ def admin_retry(event_id: str, request: Request):
         if not conn.execute(
             update(outbox)
             .where(outbox.c.id == event_id, outbox.c.status == "failed")
-            .values(status="pending", attempts=0, available_at=now(), error=None)
+            .values(status="pending", attempts=0, available_at=now(), error=None, lease_token=None)
         ).rowcount:
             raise missing("Failed event")

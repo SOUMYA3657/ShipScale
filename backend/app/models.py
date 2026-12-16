@@ -1,5 +1,6 @@
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -111,7 +112,7 @@ orders = Table(
     Column("request_key", String(128), nullable=False),
     Column("fingerprint", String(64), nullable=False),
     Column("status", String(24), nullable=False),
-    Column("total", Integer, nullable=False),
+    Column("total", BigInteger().with_variant(Integer(), "sqlite"), nullable=False),
     Column("address", JSON, nullable=False),
     Column("expires_at", DateTime, nullable=False),
     UniqueConstraint("account_id", "request_key"),
@@ -163,7 +164,7 @@ payments = Table(
     Column("request_key", String(128), nullable=False),
     Column("scenario", String(20), nullable=False),
     Column("status", String(20), nullable=False),
-    Column("amount", Integer, nullable=False),
+    Column("amount", BigInteger().with_variant(Integer(), "sqlite"), nullable=False),
     UniqueConstraint("order_id", "request_key"),
     Index("ix_payments_date", "created_at"),
 )
@@ -186,6 +187,7 @@ outbox = Table(
     Column("payload", JSON, nullable=False),
     Column("status", String(16), nullable=False, default="pending"),
     Column("attempts", Integer, nullable=False, default=0),
+    Column("lease_token", String(32)),
     Column("available_at", DateTime, nullable=False, default=now),
     Column("error", String(120), nullable=True),
     Index("ix_outbox_delivery", "status", "available_at"),

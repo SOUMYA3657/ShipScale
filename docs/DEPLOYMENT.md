@@ -1,6 +1,17 @@
-# AWS deployment and GitHub publishing
+# Private GitHub publishing and public demo deployment
 
-## Student demonstration deployment
+## Recommended recruiter demo
+
+For a future full-stack demo, start with one 4 GiB DigitalOcean Basic Droplet running the tested Compose stack and Caddy as the HTTPS reverse proxy. The published price for the regular 4 GiB, 2 vCPU bundle is USD 24 per month before backups, taxes, and domain costs. Confirm regional pricing before ordering. A domain you control can provide a recruiter-friendly URL such as `https://shipscale.yourdomain.com`. [DigitalOcean Droplet pricing](https://www.digitalocean.com/pricing/droplets) · [Caddy HTTPS setup](https://caddyserver.com/docs/quick-starts/reverse-proxy)
+
+1. After provisioning approval, use a patched Linux VM, SSH keys, a firewall, and a DNS record for the demo hostname. Allow public HTTP and HTTPS for Caddy. Restrict SSH to your management network or source IP.
+2. Deploy the reviewed commit via a repository-scoped, read-only deploy key or a verified build artifact. Set independent random secrets on the host, enable `SECURE_COOKIES=true`, and set `CORS_ORIGINS` to the HTTPS demo origin. Keep port 8080 loopback-only. Keep PostgreSQL, Redis, RabbitMQ, and monitoring ports private.
+3. Publish the customer demo through Caddy. Restrict `/admin`, `/api/v1/admin`, their subpaths, and the API documentation routes to an operator IP allowlist or VPN. Share screenshots or a walkthrough of the admin UI. Enforce per-client signup and authentication limits at the outer proxy or trusted edge, and verify that one user cannot exhaust another user's rate bucket. Use fictional data, disposable demo accounts, and a reset schedule.
+4. Verify HTTPS, forwarding and rate limits, secure refresh cookies, owner-only order access, simulated checkout, resource headroom under load, and a full backup restore. Share the tested HTTPS URL after those checks pass.
+
+The single-host demo has one failure domain. Keep monitoring optional on this size and budget for downloads, backups, restores, and patching. Cloud provisioning and public exposure require separate approval.
+
+## AWS option for later
 
 Start with a single Amazon EC2 Linux instance and a 25 GB gp3 EBS volume. A t3.medium has two vCPUs and 4 GiB of RAM. Run the core containers first and keep monitoring optional on this size. For 730 hours in US East (N. Virginia), an illustrative estimate is about USD 36 per month for compute (USD 30.37), 25 GB of gp3 storage (USD 2.00), and one public IPv4 address (USD 3.65). Snapshots, CloudWatch logs, domain registration, taxes, data transfer and excess CPU credits are excluded. Check the selected region and current rates before provisioning. [T3 instance pricing](https://aws.amazon.com/ec2/instance-types/t3/) · [EBS pricing](https://aws.amazon.com/ebs/pricing/) · [VPC pricing](https://aws.amazon.com/vpc/pricing/) · [AWS Pricing Calculator](https://calculator.aws/)
 
@@ -14,4 +25,11 @@ The single EC2 host and database volume have one failure domain. For availabilit
 
 ## GitHub publishing
 
-Review `git status --short` and `git log --oneline`. Confirm that only source, documentation, licensed assets, and fictional screenshots are staged. After approval, create an empty private repository on GitHub. Add its URL with `git remote add origin <approved-url>`, then use `git push -u origin main`. Check the Actions results and repository settings before deciding whether to make it public. Choose a tagged release once a commit passes all checks. This workspace has no deployed public demonstration URL.
+Check that Git is using your `SOUMYA3657` account. Review `git status --short`, `git log --oneline`, and the secret-scan result in the audit. For a fresh setup, create an empty **private** repository named `ShipScale` under the account. Skip the README, license, and .gitignore options because this project already supplies them.
+
+```powershell
+git remote add origin https://github.com/SOUMYA3657/ShipScale.git
+git push -u origin main
+```
+
+Use the remote setup command only if `origin` is missing. Confirm the matching commit and successful jobs on [Actions](https://github.com/SOUMYA3657/ShipScale/actions). Keep the repository private and invite a reviewer to the code separately when appropriate. The public demo can run from a private checkout or verified build artifact.

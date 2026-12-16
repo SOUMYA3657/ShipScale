@@ -2,7 +2,7 @@ from collections import OrderedDict
 from datetime import timedelta
 
 from redis.exceptions import RedisError
-from sqlalchemy import case, func, select
+from sqlalchemy import BigInteger, case, cast, func, select
 
 from .catalog import availability, product_view
 from .db import now
@@ -48,7 +48,7 @@ def overview(conn, days):
             select(
                 lines.c.name,
                 func.sum(lines.c.quantity).label("units"),
-                func.sum(lines.c.quantity * lines.c.unit_price).label("revenue"),
+                func.sum(lines.c.quantity * cast(lines.c.unit_price, BigInteger)).label("revenue"),
             )
             .join(orders, orders.c.id == lines.c.order_id)
             .where(

@@ -4,7 +4,7 @@ from datetime import timedelta
 from celery.exceptions import OperationalError
 from sqlalchemy import func, insert, select, update
 
-from .db import now
+from .db import new_id, now
 from .models import notifications, outbox
 from .orders import expire_orders
 
@@ -36,37 +36,54 @@ class DeliveryRuntime:
                 conn.execute(
                     update(outbox)
                     .where(outbox.c.id == event["id"])
-                    .values(status="failed", error=event["error"] or "DeliveryLeaseExpired")
+                    .values(status="failed", lease_token=None, error=event["error"] or "DeliveryLeaseExpired")
                 )
                 return None
             attempt = event["attempts"] + 1
+            lease_token = new_id()
             conn.execute(
                 update(outbox)
                 .where(outbox.c.id == event["id"])
-                .values(attempts=attempt, status="leased", available_at=now() + timedelta(seconds=120))
+                .values(
+                    attempts=attempt,
+                    lease_token=lease_token,
+                    status="leased",
+                    available_at=now() + timedelta(seconds=120),
+                )
             )
-            return event["id"], attempt
+            return event["id"], attempt, lease_token
 
-    def failed(self, event_id, attempt, error):
+    def failed(self, event_id, attempt, lease_token, error):
         with self.database.write() as conn:
             conn.execute(
                 update(outbox)
-                .where(outbox.c.id == event_id, outbox.c.attempts == attempt, outbox.c.status == "leased")
+                .where(
+                    outbox.c.id == event_id,
+                    outbox.c.attempts == attempt,
+                    outbox.c.lease_token == lease_token,
+                    outbox.c.status == "leased",
+                )
                 .values(
                     error=type(error).__name__,
+                    lease_token=None,
                     status="failed" if attempt >= MAX_ATTEMPTS else "pending",
                     available_at=now() + timedelta(seconds=min(2**attempt, 60)),
                 )
             )
 
-    def deliver(self, event_id, attempt):
+    def deliver(self, event_id, attempt, lease_token):
         with self.database.write() as conn:
             event = (
                 conn.execute(select(outbox).where(outbox.c.id == event_id).with_for_update())
                 .mappings()
                 .first()
             )
-            if not event or event["status"] != "leased" or event["attempts"] != attempt:
+            if (
+                not event
+                or event["status"] != "leased"
+                or event["attempts"] != attempt
+                or event["lease_token"] != lease_token
+            ):
                 return
             prior = conn.scalar(select(notifications.c.id).where(notifications.c.outbox_id == event_id))
             if not prior:
@@ -75,7 +92,11 @@ class DeliveryRuntime:
                         outbox_id=event_id, topic=event["topic"], payload=event["payload"]
                     )
                 )
-            conn.execute(update(outbox).where(outbox.c.id == event_id).values(status="done", error=None))
+            conn.execute(
+                update(outbox)
+                .where(outbox.c.id == event_id)
+                .values(status="done", lease_token=None, error=None)
+            )
 
     def tick(self, publish=None):
         for _ in range(20):

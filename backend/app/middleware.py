@@ -11,6 +11,7 @@ from redis.exceptions import RedisError
 from starlette.concurrency import run_in_threadpool
 
 log = logging.getLogger("shipscale.http")
+HTTP_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 requests = Counter("shipscale_http_requests_total", "HTTP responses by route", ["method", "route", "status"])
 latency = Histogram("shipscale_http_request_seconds", "HTTP request latency", ["method", "route"])
 RATE_SCRIPT = """
@@ -90,14 +91,15 @@ def add_http_middleware(app, settings, cache):
         if path not in {"/metrics", "/health/live", "/health/ready"}:
             route = getattr(request.scope.get("route"), "path", "unmatched")
             elapsed = time.monotonic() - start
-            requests.labels(request.method, route, response.status_code).inc()
-            latency.labels(request.method, route).observe(elapsed)
+            method = request.method if request.method in HTTP_METHODS else "OTHER"
+            requests.labels(method, route, response.status_code).inc()
+            latency.labels(method, route).observe(elapsed)
             log.info(
                 json.dumps(
                     {
                         "event": "request",
                         "request_id": request.state.request_id,
-                        "method": request.method,
+                        "method": method,
                         "route": route,
                         "status": response.status_code,
                         "duration_ms": round(elapsed * 1000, 2),

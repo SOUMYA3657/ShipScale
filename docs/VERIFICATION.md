@@ -6,11 +6,11 @@ The backend suite exercised PostgreSQL 17.12 and SQLite WAL on Windows using Pyt
 
 | Check | Result |
 | --- | --- |
-| Backend validation | 8 tests; 77.75% application line coverage on PostgreSQL and 91% in the order service |
+| Backend validation | 9 tests; 77.73% application line coverage on PostgreSQL and 91% in the order service |
 | Frontend validation | TypeScript production build, ESLint, and 3 Vitest tests passed |
 | Browser journeys | 3 Playwright tests passed in Chrome against both the native runtime and Docker gateway. Covered registration, guest cart merge, simulated timeout then approval, order tracking, admin authorization and audited stock changes, and 390 px mobile navigation. |
 | Dependency checks | npm audit and pip-audit reported zero known vulnerabilities after updating the flagged versions |
-| PostgreSQL migration | Alembic upgrade and schema drift check passed |
+| Database migrations | Upgraded a seeded revision-0001 database to revision 0002 on both PostgreSQL and SQLite. Alembic schema drift checks passed. |
 | Docker and monitoring | The PostgreSQL, backend, frontend, Redis, RabbitMQ, relay, and Celery containers started successfully. The migration job exited successfully. Prometheus reported ShipScale up, Grafana returned the provisioned dashboard, and the worker persisted 33 notification receipts during the smoke test. |
 | Live recovery drills | Catalog reads succeeded while the Redis container was stopped. A diagnostic event was still pending after two relay attempts with RabbitMQ stopped, then produced one durable notification receipt after restart. Both containers returned to healthy. |
 

@@ -131,6 +131,38 @@ def test_timeout_retry_fulfillment_and_refund(system):
     assert client.get("/api/v1/products/" + product["slug"]).json()["available"] == product["available"]
 
 
+def test_large_totals_survive_checkout_payment_reporting_and_refund(system):
+    app, client = system
+    buyer = token(client)
+    product_id = client.get("/api/v1/products").json()["items"][0]["id"]
+    password = uuid4().hex
+    with app.state.db.write() as conn:
+        conn.execute(update(products).where(products.c.id == product_id).values(price=100_000_000, stock=100))
+        add_account(conn, "reporting@example.com", "Reporting Operator", password, "admin")
+    added = client.put(f"/api/v1/cart/{product_id}", headers=buyer, json={"quantity": 99})
+    expected = 9_900_000_000
+    assert added.json()["total"] == expected
+    created = client.post(
+        "/api/v1/orders", headers=buyer | {"Idempotency-Key": "large-order"}, json=DEMO_ADDRESS
+    )
+    assert created.status_code == 201, created.text
+    endpoint = f"/api/v1/orders/{created.json()['id']}"
+    paid = client.post(
+        f"{endpoint}/payment",
+        headers=buyer | {"Idempotency-Key": "large-payment"},
+        json={"scenario": "approve"},
+    )
+    assert paid.json()["payment"]["amount"] == expected
+    login = client.post("/api/v1/auth/login", json={"email": "reporting@example.com", "password": password})
+    admin = {"Authorization": "Bearer " + login.json()["access_token"]}
+    overview = client.get("/api/v1/admin/overview", headers=admin).json()
+    assert overview["revenue"] == expected
+    assert overview["top_products"][0]["revenue"] == expected
+    assert client.post(f"{endpoint}/cancel", headers=buyer).status_code == 200
+    refund = client.get("/api/v1/admin/payments?status=refunded", headers=admin).json()
+    assert refund[0]["amount"] == -expected
+
+
 def order_setup_for_refund(client):
     auth = token(client, "refund")
     product = client.get("/api/v1/products").json()["items"][0]
@@ -229,7 +261,10 @@ def test_expiration_outbox_retry_and_duplicate_delivery(system):
         assert conn.scalar(select(orders.c.status).where(orders.c.id == order["id"])) == "cancelled"
         enqueue(conn, "test.failure", order_id=order["id"])
 
-    def unavailable(*_):
+    failed_claims = []
+
+    def unavailable(*claim):
+        failed_claims.append(claim)
         raise ConnectionError("simulated broker failure")
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -242,6 +277,12 @@ def test_expiration_outbox_retry_and_duplicate_delivery(system):
     with db.write() as conn:
         conn.execute(update(outbox).where(outbox.c.id == event["id"]).values(attempts=0, status="pending"))
     claim = runtime.claim()
+    assert claim[:2] == failed_claims[0][:2]
+    runtime.deliver(*failed_claims[0])
+    runtime.failed(*failed_claims[0], ConnectionError())
+    with db.engine.connect() as conn:
+        assert conn.scalar(select(outbox.c.status).where(outbox.c.id == event["id"])) == "leased"
+        assert conn.scalar(select(notifications.c.id).where(notifications.c.outbox_id == event["id"])) is None
     runtime.deliver(*claim)
     runtime.deliver(*claim)
     with db.engine.connect() as conn:

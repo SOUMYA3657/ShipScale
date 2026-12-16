@@ -69,7 +69,7 @@ sequenceDiagram
 | Celery over RabbitMQ | The relay and workers scale separately. The outbox records exhausted deliveries for inspection and explicit replay. |
 | Single VM demonstration | A VM can run the same Compose stack cheaply relative to managed components. ECS, RDS and ElastiCache are the upgrade path when availability needs justify them. |
 
-Use integer USD cents throughout. Order lines preserve product names and unit prices at checkout. Catalog queries use bounded pages and indexes for active category and sorting. Orders have account and creation-time indexes and load lines and tracking data in bulk. Payment attempts have their own scoped keys. Metadata exposed by the admin API is role-checked on the server.
+Use integer USD cents throughout. Order totals, payment amounts, and reporting arithmetic support 64-bit values. Order lines preserve product names and unit prices at checkout. Catalog queries use bounded pages and indexes for active category and sorting. Orders have account and creation-time indexes and load lines and tracking data in bulk. Payment attempts have their own scoped keys. Each outbox claim has its own lease token so a delayed message from an earlier attempt cannot alter a later lease. Metadata exposed by the admin API is role-checked on the server.
 
 ## Future work
 

@@ -70,3 +70,10 @@ sequenceDiagram
 | Single VM demonstration | A VM can run the same Compose stack cheaply relative to managed components. ECS, RDS and ElastiCache are the upgrade path when availability needs justify them. |
 
 Use integer USD cents throughout. Order lines preserve product names and unit prices at checkout. Catalog queries use bounded pages and indexes for active category and sorting. Orders have account and creation-time indexes and load lines and tracking data in bulk. Payment attempts have their own scoped keys. Metadata exposed by the admin API is role-checked on the server.
+
+## Future work
+
+- Add tests with larger catalogs and mixed browse and checkout traffic before changing search indexes or database pool size.
+- Model multiple warehouses and separate fulfillment allocations only when stock can ship from more than one location.
+- Add carrier and payment adapters behind the existing service boundaries if the project moves beyond simulation. Use provider idempotency keys and durable webhook processing.
+- Add staging backups and restoration drills, then evaluate the managed AWS topology against observed bottlenecks and recovery goals.

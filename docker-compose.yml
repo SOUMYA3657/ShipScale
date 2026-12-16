@@ -1,0 +1,140 @@
+name: shipscale
+x-app: &app
+  build: ./backend
+  init: true
+  restart: unless-stopped
+  environment: &app-env
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-shipscale}:${POSTGRES_PASSWORD:?Run scripts/init-env.ps1}@postgres:5432/${POSTGRES_DB:-shipscale}
+    JWT_SECRET: ${JWT_SECRET:?Run scripts/init-env.ps1}
+    REDIS_URL: redis://redis:6379/0
+    BROKER_URL: amqp://${RABBITMQ_USER:-shipscale}:${RABBITMQ_PASSWORD:?Run scripts/init-env.ps1}@rabbitmq:5672//
+    CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+    SECURE_COOKIES: ${SECURE_COOKIES:-false}
+    CATALOG_CACHE_TTL: ${CATALOG_CACHE_TTL:-45}
+    RESERVATION_MINUTES: ${RESERVATION_MINUTES:-15}
+    LOGIN_LIMIT_PER_MINUTE: ${LOGIN_LIMIT_PER_MINUTE:-20}
+    API_LIMIT_PER_MINUTE: ${API_LIMIT_PER_MINUTE:-600}
+  networks: [services]
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-shipscale}
+      POSTGRES_USER: ${POSTGRES_USER:-shipscale}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/init-env.ps1}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    networks: [services]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    networks: [services]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  rabbitmq:
+    image: rabbitmq:4.2-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-shipscale}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Run scripts/init-env.ps1}
+    volumes: [rabbit_data:/var/lib/rabbitmq]
+    networks: [services]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 8s
+      timeout: 7s
+      retries: 15
+  migrate:
+    <<: *app
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+  backend:
+    <<: *app
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips", "172.29.81.10", "--no-access-log", "--timeout-graceful-shutdown", "15"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=4)"]
+      interval: 8s
+      timeout: 5s
+      retries: 10
+  relay:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+  worker:
+    <<: *app
+    command: ["celery", "-A", "app.worker:app", "worker", "--loglevel=INFO", "--concurrency=2"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+    networks:
+      services: { ipv4_address: 172.29.81.10 }
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health/live"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+  prometheus:
+    image: prom/prometheus:v3.9.1
+    restart: unless-stopped
+    profiles: [monitoring]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks: [services]
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+  grafana:
+    image: grafana/grafana:12.4.2
+    restart: unless-stopped
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboards:/var/lib/shipscale/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks: [services]
+    depends_on:
+      prometheus: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 8
+networks:
+  services:
+    ipam:
+      config: [{ subnet: 172.29.81.0/24 }]
+volumes:
+  postgres_data:
+  rabbit_data:
+  prometheus_data:
+  grafana_data:

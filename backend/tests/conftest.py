@@ -19,6 +19,8 @@ def system(tmp_path):
     settings = Settings(
         database=pg_url or f"sqlite:///{tmp_path / 'test.sqlite'}",
         secret=secrets.token_hex(32),
+        redis_url="",
+        broker="",
         api_limit=0,
         login_limit=0,
     )

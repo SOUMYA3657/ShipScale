@@ -1,0 +1,9 @@
+Limit  (cost=0.14..8.16 rows=1 width=1605) (actual time=0.057..0.059 rows=2 loops=1)
+  Buffers: shared hit=1 read=1
+  ->  Index Scan using ix_products_catalog on products  (cost=0.14..8.16 rows=1 width=1605) (actual time=0.054..0.055 rows=2 loops=1)
+        Index Cond: ((active = true) AND ((category)::text = 'Tech'::text))
+        Buffers: shared hit=1 read=1
+Planning:
+  Buffers: shared hit=197
+Planning Time: 3.867 ms
+Execution Time: 0.089 ms

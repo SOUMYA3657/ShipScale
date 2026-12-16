@@ -13,7 +13,11 @@
 .search-field button:hover{background:#e2d5c7}
 .sort-field,.filter-label{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .filter-panel{border:1px solid var(--line);background:#fff;border-radius:8px;margin-top:10px;display:flex;gap:12px;flex-wrap:wrap;align-items:end;padding:15px}
-.filter-panel label:has(input[type=number]){width:135px}
+.filter-panel label:has(input[type=number]){
+  width:min(135px,calc((100% - 12px) / 2));
+  grid-template-columns:minmax(0,1fr);
+}
+.filter-panel input[type=number]{width:100%;min-width:0}
 .filter-panel .check{display:flex;gap:7px;align-items:center;min-height:42px}
 .results{font-size:13px;color:var(--muted);margin:17px 0}
 .back-link{color:var(--muted);margin-bottom:20px}

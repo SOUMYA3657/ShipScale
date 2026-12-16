@@ -5,7 +5,7 @@ permissions:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
@@ -43,13 +43,14 @@ jobs:
       - run: alembic upgrade head && alembic check
         env:
           DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/shipscale_test
-      - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=65
+      - run: python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=65
         env:
           TEST_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/shipscale_test
       - run: pip-audit -r requirements.txt --progress-spinner off --timeout 15
 
   frontend:
-    runs-on: ubuntu-latest
+    # Keep the runner on an OS supported by the pinned Playwright browser build.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -97,7 +98,7 @@ jobs:
           retention-days: 3
 
   container-images:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
